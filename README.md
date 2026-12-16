@@ -1,61 +1,88 @@
 # Task Assignment Genetic Algorithm
 
-This project finds low-cost one-to-one assignments between workers and tasks. The GA uses permutations, binary tournament selection, partially matched crossover (PMX), improving swap mutation, and one-elite replacement.
+Assign each of (n) workers to a different task to minimize total cost. Row (i) of the cost matrix represents worker (i) and column (j) represents task (j). The GA encodes a solution as a zero-based permutation. For example, `[1, 0, 2, 3]` assigns worker 0 to task 1 and worker 1 to task 0.
 
-## GA flowchart
+## Genetic algorithm
 
 ```mermaid
 flowchart TD
-    A["Load cost matrix and GA settings"] --> B["Generate and score random permutations"]
-    B --> C["Record best cost"]
-    C --> D{"Generation limit reached?"}
-    D -->|Yes| I["Return best assignment and cost history"]
-    D -->|No| E["Copy the best parent"]
+    A["Generate and score random permutations"] --> B["Record the best cost"]
+    B --> C{"Generation limit reached?"}
+    C -->|Yes| D["Return assignment and cost history"]
+    C -->|No| E["Reserve one slot for the best parent"]
     E --> F["Select parents by binary tournament"]
     F --> G["Apply PMX and attempt improving swaps"]
-    G --> H["Score offspring and fill remaining slots"]
-    H --> C
+    G --> H["Score both children from every mating"]
+    H --> I["Fill vacant slots with cheapest children"]
+    I --> B
 ```
 
-## Mutation changes one child
+- **Selection.** Draw two distinct population slots and use the individual with the lower cost. Run a new tournament for each parent.
+- **Crossover.** Partially matched crossover (PMX) copies a randomly chosen segment and resolves conflicts through the paired genes in that segment. Every mating produces two feasible permutations.
+- **Mutation.** Each child independently attempts a two-position swap with probability 0.10 by default. Accept the swap only if the total assignment cost decreases. Generation zero is the initial random population.
+- **Replacement.** Copy the cheapest current individual unchanged and fill the remaining slots with the cheapest children. Score both children from the final mating before ranking. Tied offspring retain their production order. Duplicate chromosomes can occupy separate slots.
 
-After PMX, give each child one chance to attempt mutation. With the proposed probability of 0.10, approximately one in ten children attempts a swap over many trials. For an attempt, choose two distinct worker positions randomly and exchange their tasks. Every task still appears once. Keep the swap only if the new cost is strictly lower. A skipped, tied, or worsening swap leaves the original child available for replacement.
+With four population slots, an elite of cost 9 and children produced with costs 8, 14, 20, and 7 give a next population with costs **9, 7, 8, 14**. The fourth child survives because replacement ranks the complete offspring pool.
 
-| Worker | Task before | Cost before | Task after | Cost after |
-| --- | ---: | ---: | ---: | ---: |
-| 0 | 2 | 8 | 0 | 2 |
-| 1 | 0 | 7 | 2 | 3 |
-| 2 | 1 | 4 | 1 | 4 |
-| **Total** | | **19** | | **9** |
-
-The proposed move swaps workers 0 and 1, so `[2, 0, 1]` becomes `[0, 2, 1]`. Comparing 8 + 7 with 2 + 3 is enough because worker 2 still contributes 4. The paper calls this move inversion and describes it as swapping two positions. Setting the mutation probability to zero gives the comparison run with mutation disabled.
-
-## Replacement builds the next population
-
-After the offspring are generated and scored, copy the cheapest member of the current population unchanged. This is the **elite**. Fill the remaining slots with offspring. With population size 4, keep one elite and admit three children. If the final mating produces an extra child, take only as many as needed in generation order.
-
-| Group | Costs | What goes into the next generation |
-| --- | --- | --- |
-| Current population | 9, 13, 15, 18 | Copy the elite with cost 9 |
-| Offspring | 8, 14, 20 | Admit all three children |
-| Next population | 9, 8, 14, 20 | The child with cost 8 becomes the new best |
-
-The child with cost 20 still enters because the offspring fill three slots. This gives new assignments a chance to take part in the next round. The elite keeps the best cost from getting worse across generations. Here it improves from 9 to 8. Binary tournament selection chooses who produces children. Replacement decides who appears in the next population.
-
-
+The operators are adapted from [Sahu and Tapadar, Section II](https://www.iaeng.org/IJAM/issues_v36/issue_1/IJAM_36_1_7.pdf). Their paper discusses selecting from a combined parent–child pool across cost strata and separately retaining the best solution. This implementation uses a fixed population, one preserved parent, and ranked offspring.
 
 ![Worked examples of improving swap mutation and elitist replacement](ga-mutation-and-replacement.png)
 
-## GA results
+## Run the GA and reproduce the comparisons
 
-Results will be added after the implementation and benchmark runs. The examples above illustrate the operators.
+The GA and tests use the Python standard library. For the comparisons, install NumPy and SciPy and supply `lp_assignment.py` from the separate `ziad/lp-baseline` worktree. The benchmark calls its `solve_assignment` function directly and generates the same matrices for both solvers.
 
-| Instance | Seed | Population | Generations | Mutation probability | Best GA cost | LP optimum | Cost gap | GA runtime |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pending | | | | | | | | |
+```sh
+python -m unittest -v
+python -m pip install numpy scipy
+python benchmark_assignment.py --lp-script ../Task-Assignment-LP/lp_assignment.py --output /tmp/task-assignment-results
+python plot_convergence.py /tmp/task-assignment-results/convergence.csv /tmp/task-assignment-results/convergence.svg
+```
 
-Record the best assignment and include the best-cost convergence curves and parameter comparisons here once they are generated.
+```python
+from genetic_assignment import solve_assignment_ga
 
-## References
+result = solve_assignment_ga(
+    [[9, 2, 7, 8], [6, 4, 3, 7], [5, 8, 1, 8], [7, 6, 9, 4]],
+    seed=7,
+)
+print(result.assignment, result.cost)  # (1, 0, 2, 3) 13
+```
 
-- [Sahu and Tapadar, Section II](https://www.iaeng.org/IJAM/issues_v36/issue_1/IJAM_36_1_7.pdf)
+## Comparison with linear programming
+
+The benchmark uses the original 4×4 example and three generated matrices per size at 5×5, 10×10, and 20×20. Generated costs are independently sampled as integers from 1 through 100, with a fixed seed of `1000 * size + instance_index`. Each GA setting runs with seeds 0 through 4 on all ten instances. The LP solver uses SciPy with HiGHS dual simplex. The percentage gap is (100(C_{GA}-C_{LP})/C_{LP}).
+
+### Default GA by size
+
+Default settings are population 40, 100 generations, and mutation probability 0.10. GA times cover the full run and are medians across runs. LP times are medians across instances, or a single measurement at size 4. These are measurements from one environment.
+
+| Size | Optimal GA runs | Median final gap | Median GA time | Median LP time |
+|---|---:|---:|---:|---:|
+| 4×4 | 5/5 | 0.00% | 12.42 ms | 2.57 ms |
+| 5×5 | 15/15 | 0.00% | 11.47 ms | 1.65 ms |
+| 10×10 | 2/15 | 19.05% | 13.59 ms | 1.96 ms |
+| 20×20 | 0/15 | 51.08% | 16.74 ms | 2.43 ms |
+
+### Parameter effects on the larger instances
+
+Each count is out of 15 runs per size. Parentheses show the median final gap across all 15 runs. Each variant changes one default setting.
+
+| Setting | Population | Generations | Mutation | 10×10 hits (gap) | 20×20 hits (gap) |
+|---|---:|---:|---:|---:|---:|
+| Default | 40 | 100 | 0.10 | 2 (19.05%) | 0 (51.08%) |
+| No mutation | 40 | 100 | 0.00 | 1 (11.38%) | 0 (119.35%) |
+| More mutation | 40 | 100 | 0.30 | 2 (5.94%) | 0 (34.03%) |
+| Smaller population | 20 | 100 | 0.10 | 1 (14.85%) | 0 (77.78%) |
+| Larger population | 80 | 100 | 0.10 | 6 (2.99%) | 0 (39.35%) |
+| Longer run | 40 | 200 | 0.10 | 2 (19.05%) | 0 (40.86%) |
+
+At 10×10, increasing the population to 80 raised the hit count from 2 to 6 and reduced the median generation of first hit among successful runs from 24 to 12.5, at about twice the median runtime. At 20×20, mutation probability 0.30 yielded the smallest median gap of the six settings. All attempts at that size ended above the LP optimum. The results describe these instances and settings.
+
+![Median percentage gap by generation for the 5, 10, and 20 worker instances](results/convergence.svg)
+
+[GA results for each run](results/ga_runs.csv) · [LP optima and assignments](results/lp_results.csv)
+
+## Verification
+
+The unit suite checks PMX across every pair of four-task permutations and legal crossover segment, swap acceptance and rejection, survival of the extra child, scoring, seeded reproducibility, and edge cases. The benchmark checks each assignment and its reported cost. A second SciPy assignment algorithm independently cross-checked the ten LP optima, and a repeat benchmark reproduced all non-timing results.
