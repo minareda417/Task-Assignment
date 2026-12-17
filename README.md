@@ -1,6 +1,37 @@
-# Task Assignment Genetic Algorithm
+# Task Assignment with Linear Programming and a Genetic Algorithm
 
-Assign each of (n) workers to a different task to minimize total cost. Row (i) of the cost matrix represents worker (i) and column (j) represents task (j). The GA encodes a solution as a zero-based permutation. For example, `[1, 0, 2, 3]` assigns worker 0 to task 1 and worker 1 to task 0.
+Assign each of $n$ workers to a different task to minimize total cost. Row $i$ of the cost matrix represents worker $i$ and column $j$ represents task $j$. The GA encodes a solution as a zero-based permutation. For example, `[1, 0, 2, 3]` assigns worker 0 to task 1 and worker 1 to task 0.
+
+## Linear programming baseline
+
+For an $n \times n$ cost matrix, $c_{ij}$ is the cost of assigning worker $i$ to task $j$. The decision variable $x_{ij}$ is 1 when that assignment is selected and 0 otherwise. The objective is to minimize the total assignment cost.
+
+$$
+\min_x \sum_{i=1}^{n}\sum_{j=1}^{n}c_{ij}x_{ij}
+$$
+
+Each worker receives exactly one task and each task is assigned to exactly one worker.
+
+$$
+\begin{aligned}
+\sum_{j=1}^{n}x_{ij} &= 1 && i=1,\ldots,n \\
+\sum_{i=1}^{n}x_{ij} &= 1 && j=1,\ldots,n \\
+0 \leq x_{ij} &\leq 1 && i,j=1,\ldots,n
+\end{aligned}
+$$
+
+The assignment constraint matrix is totally unimodular. With integral right-hand sides and bounds, an integral optimal extreme point exists for this continuous LP. The baseline uses SciPy's HiGHS dual simplex solver and checks that the returned solution is integral and has exactly one 1 per row and column. [LP solver](https://github.com/minareda417/Task-Assignment/blob/lp-baseline/lp_assignment.py)
+
+### Worked 4×4 example
+
+| Worker | Task 1 | Task 2 | Task 3 | Task 4 | Optimal task |
+|---|---:|---:|---:|---:|---|
+| 1 | 9 | **2** | 7 | 8 | 2 |
+| 2 | **6** | 4 | 3 | 7 | 1 |
+| 3 | 5 | 8 | **1** | 8 | 3 |
+| 4 | 7 | 6 | 9 | **4** | 4 |
+
+The minimum cost is $2+6+1+4=13$. The equivalent zero-based GA chromosome is `[1, 0, 2, 3]`.
 
 ## Genetic algorithm
 
@@ -30,12 +61,14 @@ The operators are adapted from [Sahu and Tapadar, Section II](https://www.iaeng.
 
 ## Run the GA and reproduce the comparisons
 
-The GA and tests use the Python standard library. For the comparisons, install NumPy and SciPy and supply `lp_assignment.py` from the separate `ziad/lp-baseline` worktree. The benchmark calls its `solve_assignment` function directly and generates the same matrices for both solvers.
+The GA and tests use the Python standard library. The benchmark needs NumPy, SciPy, and the solver on the `lp-baseline` branch. It passes the same generated matrices to both solvers in memory.
 
 ```sh
 python -m unittest -v
 python -m pip install numpy scipy
-python benchmark_assignment.py --lp-script ../Task-Assignment-LP/lp_assignment.py --output /tmp/task-assignment-results
+git fetch origin lp-baseline
+git worktree add --detach ../Task-Assignment-LP-Published origin/lp-baseline
+python benchmark_assignment.py --lp-script ../Task-Assignment-LP-Published/lp_assignment.py --output /tmp/task-assignment-results
 python plot_convergence.py /tmp/task-assignment-results/convergence.csv /tmp/task-assignment-results/convergence.svg
 ```
 
@@ -51,7 +84,17 @@ print(result.assignment, result.cost)  # (1, 0, 2, 3) 13
 
 ## Comparison with linear programming
 
-The benchmark uses the original 4×4 example and three generated matrices per size at 5×5, 10×10, and 20×20. Generated costs are independently sampled as integers from 1 through 100, with a fixed seed of `1000 * size + instance_index`. Each GA setting runs with seeds 0 through 4 on all ten instances. The LP solver uses SciPy with HiGHS dual simplex. The percentage gap is $$100 \times \frac{C_{GA}-C_{LP}}{C_{LP}}$$
+The benchmark uses the original 4×4 example and three generated matrices per size at 5×5, 10×10, and 20×20. Generated costs are independently sampled as integers from 1 through 100, with a fixed seed of `1000 * size + instance_index`. Each GA setting runs with seeds 0 through 4 on all ten instances. The LP solver uses SciPy with HiGHS dual simplex. The percentage gap is $100 \times \frac{C_{GA}-C_{LP}}{C_{LP}}$.
+
+### LP optima for the shared benchmark
+
+| Size | Instance 0 | Instance 1 | Instance 2 |
+|---|---:|---:|---:|
+| 5×5 | 87 | 129 | 106 |
+| 10×10 | 105 | 167 | 101 |
+| 20×20 | 186 | 155 | 144 |
+
+These values are for the seeded matrices specified above. The initial LP worksheet reports results for a different set of nine input matrices.
 
 ### Default GA by size
 
@@ -78,6 +121,10 @@ Each count is out of 15 runs per size. Parentheses show the median final gap acr
 | Longer run | 40 | 200 | 0.10 | 2 (19.05%) | 0 (40.86%) |
 
 At 10×10, increasing the population to 80 raised the hit count from 2 to 6 and reduced the median generation of first hit among successful runs from 24 to 12.5, at about twice the median runtime. At 20×20, mutation probability 0.30 yielded the smallest median gap of the six settings. All attempts at that size ended above the LP optimum. The results describe these instances and settings.
+
+### Convergence by generation
+
+The figure plots the median gap to the LP optimum for all six settings. Each panel aggregates 15 GA runs per setting. A curve ends at its configured generation limit.
 
 ![Median percentage gap by generation for the 5, 10, and 20 worker instances](results/convergence.svg)
 
