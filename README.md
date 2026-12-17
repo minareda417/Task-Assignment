@@ -51,7 +51,7 @@ print(result.assignment, result.cost)  # (1, 0, 2, 3) 13
 
 ## Comparison with linear programming
 
-The benchmark uses the original 4×4 example and three generated matrices per size at 5×5, 10×10, and 20×20. Generated costs are independently sampled as integers from 1 through 100, with a fixed seed of `1000 * size + instance_index`. Each GA setting runs with seeds 0 through 4 on all ten instances. The LP solver uses SciPy with HiGHS dual simplex. The percentage gap is (100(C_{GA}-C_{LP})/C_{LP}).
+The benchmark uses the original 4×4 example and three generated matrices per size at 5×5, 10×10, and 20×20. Generated costs are independently sampled as integers from 1 through 100, with a fixed seed of `1000 * size + instance_index`. Each GA setting runs with seeds 0 through 4 on all ten instances. The LP solver uses SciPy with HiGHS dual simplex. The percentage gap is $$100 \times \frac{C_{GA}-C_{LP}}{C_{LP}}$$
 
 ### Default GA by size
 
