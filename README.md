@@ -20,7 +20,7 @@ $$
 \end{aligned}
 $$
 
-The assignment constraint matrix is totally unimodular. With integral right-hand sides and bounds, an integral optimal extreme point exists for this continuous LP. The baseline uses SciPy's HiGHS dual simplex solver and checks that the returned solution is integral and has exactly one 1 per row and column. [LP solver](https://github.com/minareda417/Task-Assignment/blob/lp-baseline/lp_assignment.py)
+The assignment constraint matrix is totally unimodular. With integral right-hand sides and bounds, an integral optimal extreme point exists for this continuous LP. The baseline uses SciPy's HiGHS dual simplex solver and checks that the returned solution is integral and has exactly one 1 per row and column. [LP solver](lp_assignment.py)
 
 ### Worked 4×4 example
 
@@ -61,16 +61,17 @@ The operators are adapted from [Sahu and Tapadar, Section II](https://www.iaeng.
 
 ## Run the GA and reproduce the comparisons
 
-The GA and tests use the Python standard library. The benchmark needs NumPy, SciPy, and the solver on the `lp-baseline` branch. It passes the same generated matrices to both solvers in memory.
+The GA and tests use the Python standard library. The LP solver and benchmark require NumPy and SciPy. The benchmark passes the same generated matrices to both solvers.
 
 ```sh
 python -m unittest -v
 python -m pip install numpy scipy
-git fetch origin lp-baseline
-git worktree add --detach ../Task-Assignment-LP-Published origin/lp-baseline
-python benchmark_assignment.py --lp-script ../Task-Assignment-LP-Published/lp_assignment.py --output /tmp/task-assignment-results
+python lp_assignment.py
+python benchmark_assignment.py --lp-script lp_assignment.py --output /tmp/task-assignment-results
 python plot_convergence.py /tmp/task-assignment-results/convergence.csv /tmp/task-assignment-results/convergence.svg
 ```
+
+The standalone LP command solves the worked 4×4 example by default. To use your own inputs, run `python lp_assignment.py path/to/cost_matrix.csv` with one or more headerless, square CSV cost matrices. Its printed worker and task numbers start at 1.
 
 ```python
 from genetic_assignment import solve_assignment_ga
